@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+checkpoints/
+replay/
+runs/
+*.pt
+*.pth
+*.npz
+CARLA_*/
+*.mp4
