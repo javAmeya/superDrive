@@ -11,22 +11,23 @@ class ReplayBuffer:
     def __init__(self, folder, length=50):
         self.length = length
         self.train, self.val = [], []
+        self.count = 0
         self._load(folder)
 
     def _load(self, folder):
         """Load all episodes. Images stay uint8 to save memory."""
-        number = 0
         for path in sorted(glob.glob(os.path.join(folder, "episode_*.npz"))):
             with np.load(path) as data:
-                episode = {k: data[k] for k in KEYS}
-            if len(episode["reward"]) < self.length:
-                continue  # too short to give a full sequence
-            number += 1
-            if number % 10 == 0:
-                self.val.append(episode)    # every 10th episode
-            else:
-                self.train.append(episode)  # the other nine
+                self.add_episode({k: data[k] for k in KEYS})
         print(f"{len(self.train)} training, {len(self.val)} validation episodes")
+
+    def add_episode(self, episode):
+        """Add one episode (dict of lists or arrays). Every 10th is validation."""
+        episode = {k: np.asarray(episode[k]) for k in KEYS}
+        if len(episode["reward"]) < self.length:
+            return  # too short to give a full sequence
+        self.count += 1
+        (self.val if self.count % 10 == 0 else self.train).append(episode)
 
     def _sample_sequence(self, episode):
         """Random start, then `length` frames in a row from this episode only."""

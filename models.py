@@ -105,7 +105,8 @@ class WorldModel(nn.Module):
                  + torch.clamp(kl, min=free_nats))
         parts = {"image": image_loss, "vector": vector_loss, "reward": reward_loss,
                  "continue": continue_loss, "kl": kl}
-        return total, {k: v.item() for k, v in parts.items()}
+        # feat is also returned: imagination starts from these states
+        return total, {k: v.item() for k, v in parts.items()}, feat.detach()
 
     @torch.no_grad()
     def open_loop(self, batch, context=5, horizon=15):

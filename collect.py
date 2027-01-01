@@ -7,7 +7,6 @@ import time
 
 import numpy as np
 
-from carla_env import CarlaDriveEnv
 from storage import save_episode
 
 
@@ -40,36 +39,47 @@ def saved_steps(folder):
     return total
 
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--out", default="/content/drive/MyDrive/dreamer-carla/replay")
-parser.add_argument("--steps", type=int, default=50000, help="total agent steps")
-parser.add_argument("--noise", type=float, default=0.1)
-args = parser.parse_args()
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", default="/content/drive/MyDrive/dreamer-carla/replay")
+    parser.add_argument("--steps", type=int, default=50000, help="total agent steps")
+    parser.add_argument("--noise", type=float, default=0.1)
+    parser.add_argument("--bad-noise", type=float, default=0.4)
+    parser.add_argument("--bad-fraction", type=float, default=0.3)
+    args = parser.parse_args()
 
-total = saved_steps(args.out)
-print(f"{total} steps already saved")
-rng = np.random.default_rng()
-env = CarlaDriveEnv(seed=int(time.time()))  # new routes on every run
-try:
-    while total < args.steps:
-        start = time.time()
-        obs, _ = env.reset()
-        episode = {}
-        add_step(episode, obs, np.zeros(env.action_dim, np.float32),
-                 0.0, False, False)
-        terminated = truncated = False
-        while not (terminated or truncated):
-            action = expert(env) + rng.normal(0.0, args.noise, env.action_dim)
-            action = np.clip(action, -1.0, 1.0).astype(np.float32)
-            obs, reward, terminated, truncated, info = env.step(action)
-            add_step(episode, obs, action, reward, terminated, truncated)
+    total = saved_steps(args.out)
+    print(f"{total} steps already saved")
+    rng = np.random.default_rng()
+    from carla_env import CarlaDriveEnv  # only this needs CARLA
 
-        save_episode(args.out, episode)
-        length = len(episode["reward"]) - 1
-        total += length
-        print(f"saved {length} steps, total {total}, "
-              f"return {sum(episode['reward']):.1f}, "
-              f"crash {info['collision']}, off lane {info['off_lane']}, "
-              f"{(time.time() - start) / length:.3f} s/step")
-finally:
-    env.close()
+    env = CarlaDriveEnv(seed=int(time.time()))  # new routes on every run
+    try:
+        while total < args.steps:
+            start = time.time()
+            obs, _ = env.reset()
+            episode = {}
+            add_step(episode, obs, np.zeros(env.action_dim, np.float32),
+                     0.0, False, False)
+            terminated = truncated = False
+            # some episodes drive badly, so the model also sees crashes
+            noise = args.bad_noise if rng.random() < args.bad_fraction else args.noise
+            while not (terminated or truncated):
+                action = expert(env) + rng.normal(0.0, noise, env.action_dim)
+                action = np.clip(action, -1.0, 1.0).astype(np.float32)
+                obs, reward, terminated, truncated, info = env.step(action)
+                add_step(episode, obs, action, reward, terminated, truncated)
+
+            save_episode(args.out, episode)
+            length = len(episode["reward"]) - 1
+            total += length
+            print(f"saved {length} steps, total {total}, "
+                  f"return {sum(episode['reward']):.1f}, "
+                  f"crash {info['collision']}, off lane {info['off_lane']}, "
+                  f"{(time.time() - start) / length:.3f} s/step")
+    finally:
+        env.close()
+
+
+if __name__ == "__main__":
+    main()
